@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>LiftLog</title>
+
+<!-- iOS Home Screen / PWA Meta Tags -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LiftLog">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d0d0f">
+
+<!-- App Icon (generated inline as canvas → link) -->
+<link rel="apple-touch-icon" id="appIcon">
+
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  /* Splash screen shown on launch from home screen */
+  #splash {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #0d0d0f;
+    z-index: 9999;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+  }
+  #splash.show { display: flex; }
+  #splash canvas { border-radius: 28px; }
+  #splash .splash-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 48px;
+    letter-spacing: 2px;
+    color: #f0f0f0;
+  }
+  #splash .splash-title span { color: #c8f135; }
+  #splash .splash-sub {
+    font-size: 13px;
+    color: #888;
+    letter-spacing: 1px;
+    font-family: 'DM Sans', sans-serif;
+  }
+</style>
+<style>
+  :root {
+    --bg: #0d0d0f;
+    --surface: #161618;
+    --card: #1e1e22;
+    --border: #2a2a30;
+    --accent: #c8f135;
+    --accent2: #f13560;
+    --text: #f0f0f0;
+    --muted: #888;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    max-width: 430px;
+    margin: 0 auto;
+    padding-bottom: 100px;
+  }
+  .header {
+    padding: 52px 20px 20px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .header-title { font-family: 'Bebas Neue', sans-serif; font-size: 42px; letter-spacing: 1px; line-height: 1; }
+  .header-title span { color: var(--accent); }
+  .week-badge {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 6px 14px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .week-badge strong { color: var(--text); }
+  .day-scroll {
+    display: flex;
+    gap: 8px;
+    padding: 0 20px 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .day-scroll::-webkit-scrollbar { display: none; }
+  .day-btn {
+    flex-shrink: 0;
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 16px;
+    cursor: pointer;
+    transition: all .2s;
+    text-align: center;
+    color: var(--muted);
+  }
+  .day-btn .day-num { font-family: 'Bebas Neue', sans-serif; font-size: 22px; display: block; line-height: 1; color: inherit; }
+  .day-btn .day-label { font-size: 10px; letter-spacing: .5px; margin-top: 2px; display: block; }
+  .day-btn.active { background: var(--accent); border-color: var(--accent); color: #000; }
+  .day-btn.has-log { border-color: var(--accent2); color: var(--accent2); }
+  .day-btn.active .day-num, .day-btn.active .day-label { color: #000; }
+  .day-headline {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 24px;
+    padding: 0 20px 16px;
+    color: var(--text);
+    line-height: 1.2;
+  }
+  .section { padding: 0 20px 12px; }
+  .section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 12px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    margin-bottom: 10px;
+    padding: 0 4px;
+  }
+  .exercise-card {
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 10px;
+    overflow: hidden;
+    transition: border-color .2s;
+  }
+  .exercise-card.done { border-color: var(--accent); }
+  .exercise-header {
+    display: flex;
+    align-items: center;
+    padding: 14px 16px;
+    cursor: pointer;
+    gap: 12px;
+  }
+  .ex-check {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .2s;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .exercise-card.done .ex-check { background: var(--accent); border-color: var(--accent); color: #000; }
+  .ex-name { font-weight: 600; font-size: 15px; flex: 1; }
+  .ex-target { font-size: 11px; color: var(--muted); }
+  .ex-expand { font-size: 18px; color: var(--muted); transition: transform .2s; line-height: 1; }
+  .exercise-card.open .ex-expand { transform: rotate(180deg); }
+  .sets-container { display: none; padding: 0 16px 16px; }
+  .exercise-card.open .sets-container { display: block; }
+  .sets-header {
+    display: grid;
+    grid-template-columns: 32px 1fr 1fr 40px;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: .5px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 8px;
+    text-align: center;
+  }
+  .sets-header span:first-child { text-align: left; }
+  .set-row {
+    display: grid;
+    grid-template-columns: 32px 1fr 1fr 40px;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .set-num {
+    width: 26px; height: 26px;
+    background: var(--surface);
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted);
+  }
+  .set-input {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 6px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    width: 100%;
+    text-align: center;
+    transition: border-color .2s;
+    -webkit-appearance: none;
+  }
+  .set-input:focus { outline: none; border-color: var(--accent); }
+  .set-input::placeholder { color: #3a3a40; }
+  .set-del {
+    background: none; border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 14px;
+    padding: 4px;
+    display: flex; align-items: center; justify-content: center;
+    transition: color .2s;
+    width: 100%;
+  }
+  .set-del:active { color: var(--accent2); }
+  .add-set-btn {
+    width: 100%;
+    margin-top: 6px;
+    background: var(--surface);
+    border: 1.5px dashed var(--border);
+    border-radius: 10px;
+    padding: 8px;
+    color: var(--muted);
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    transition: all .2s;
+  }
+  .add-set-btn:active { border-color: var(--accent); color: var(--accent); }
+  .ex-note {
+    width: 100%;
+    margin-top: 10px;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    resize: none;
+    min-height: 40px;
+  }
+  .ex-note:focus { outline: none; border-color: var(--accent); }
+  .ex-note::placeholder { color: #3a3a40; }
+  .cardio-card {
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 10px;
+  }
+  .cardio-name { font-weight: 600; font-size: 14px; margin-bottom: 10px; }
+  .cardio-inputs { display: flex; gap: 8px; }
+  .cardio-field { flex: 1; }
+  .cardio-label { font-size: 10px; color: var(--muted); letter-spacing: .5px; margin-bottom: 4px; }
+  .save-bar {
+    position: fixed;
+    bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 100%; max-width: 430px;
+    padding: 12px 20px 28px;
+    background: linear-gradient(to top, var(--bg) 70%, transparent);
+  }
+  .save-btn {
+    width: 100%;
+    background: var(--accent);
+    border: none;
+    border-radius: 14px;
+    padding: 16px;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 20px;
+    letter-spacing: 2px;
+    color: #000;
+    cursor: pointer;
+    transition: transform .1s;
+  }
+  .save-btn:active { transform: scale(.97); }
+  .history-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 20px 12px;
+  }
+  .history-toggle {
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 14px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .history-panel { display: none; padding: 0 20px; }
+  .history-panel.open { display: block; }
+  .history-entry {
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .history-date { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+  .history-ex { font-size: 13px; font-weight: 600; color: var(--accent); margin-top: 6px; }
+  .history-sets { font-size: 12px; color: var(--muted); line-height: 1.8; }
+  .toast {
+    position: fixed;
+    top: 60px; left: 50%;
+    transform: translateX(-50%) translateY(-20px);
+    background: var(--accent);
+    color: #000;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 16px;
+    letter-spacing: 1px;
+    padding: 10px 24px;
+    border-radius: 20px;
+    opacity: 0;
+    transition: all .3s;
+    pointer-events: none;
+    z-index: 999;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
+</style>
+</head>
+<body>
+
+<!-- Splash Screen -->
+<div id="splash" class="show">
+  <canvas id="splashIcon" width="120" height="120"></canvas>
+  <div class="splash-title">LIFT<span>LOG</span></div>
+  <div class="splash-sub">YOUR WEEKLY TRACKER</div>
+</div>
+
+<div class="toast" id="toast">WORKOUT SAVED ✓</div>
+
+<div class="header">
+  <div>
+    <div class="header-title">LIFT<span>LOG</span></div>
+    <div style="font-size:12px;color:var(--muted);margin-top:2px;">Your Weekly Tracker</div>
+  </div>
+  <div class="week-badge">Week <strong id="weekNum">1</strong></div>
+</div>
+
+<div class="day-scroll" id="dayScroll"></div>
+<div class="day-headline" id="dayHeadline"></div>
+<div id="mainContent"></div>
+
+<div class="history-bar">
+  <div class="section-title" style="margin:0;padding:0">PREVIOUS LOGS</div>
+  <button class="history-toggle" id="histBtn" onclick="toggleHistory()">Show ▾</button>
+</div>
+<div class="history-panel" id="historyPanel"></div>
+
+<div class="save-bar">
+  <button class="save-btn" onclick="saveWorkout()">SAVE WORKOUT</button>
+</div>
+
+<script>
+const DAYS = [
+  {
+    id:1, label:"FULL BODY", title:"Day 1 – Full Body Strength + Cardio Finisher",
+    sections:[
+      { name:"MACHINE STRENGTH", type:"strength", sets:3,
+        exercises:[
+          {name:"Lat Pulldown",target:"Upper back, biceps"},
+          {name:"Seated Row Machine",target:"Mid-back, biceps"}
+        ]
+      },
+      { name:"FREE WEIGHTS", type:"strength", sets:3,
+        exercises:[
+          {name:"Goblet Squats",target:"Quads, glutes, core"},
+          {name:"Dumbbell Bench Press",target:"Chest, shoulders, triceps"},
+          {name:"Dumbbell Deadlifts",target:"Hamstrings, glutes, lower back"}
+        ]
+      },
+      { name:"CARDIO FINISHER (3x)", type:"cardio",
+        exercises:[
+          {name:"Jumping Jacks",unit:"sec",ph:"30"},
+          {name:"Mountain Climbers",unit:"sec",ph:"30"},
+          {name:"Bodyweight Squats",unit:"sec",ph:"30"}
+        ]
+      }
+    ]
+  },
+  {
+    id:2, label:"CARDIO", title:"Day 2 – Cardio & Core",
+    sections:[
+      { name:"TREADMILL HIIT", type:"cardio",
+        exercises:[{name:"Treadmill HIIT",unit:"min",ph:"20"}]
+      },
+      { name:"CORE – 3 ROUNDS", type:"strength", sets:3,
+        exercises:[
+          {name:"Plank",target:"Core (hold)"},
+          {name:"Bicycle Crunches",target:"Obliques, abs"},
+          {name:"Russian Twists",target:"Obliques"},
+          {name:"Leg Raises",target:"Lower abs"}
+        ]
+      }
+    ]
+  },
+  {
+    id:3, label:"LOWER", title:"Day 3 – Lower Body Strength",
+    sections:[
+      { name:"STRENGTH – 3 SETS × 10", type:"strength", sets:3,
+        exercises:[
+          {name:"Squats (DB or Smith)",target:"Quads, glutes"},
+          {name:"Walking Lunges",target:"Quads, hamstrings"},
+          {name:"Romanian Deadlifts",target:"Hamstrings, glutes"},
+          {name:"Glute Bridges / Hip Thrust",target:"Glutes"},
+          {name:"Standing Calf Raises",target:"Calves"}
+        ]
+      },
+      { name:"CORE FINISHER – 2 SETS", type:"strength", sets:2,
+        exercises:[
+          {name:"Plank",target:"Core"},
+          {name:"Cable Woodchoppers",target:"Obliques"}
+        ]
+      }
+    ]
+  },
+  {
+    id:4, label:"UPPER", title:"Day 4 – Upper Body + Cardio",
+    sections:[
+      { name:"STRENGTH – 3 SETS × 8-12", type:"strength", sets:3,
+        exercises:[
+          {name:"Dumbbell Shoulder Press",target:"Shoulders"},
+          {name:"Pushups / Chest Press Machine",target:"Chest, triceps"},
+          {name:"Dumbbell Rows",target:"Back, biceps"},
+          {name:"Bicep Curls",target:"Biceps"},
+          {name:"Tricep Pushdowns",target:"Triceps"}
+        ]
+      },
+      { name:"CARDIO FINISH", type:"cardio",
+        exercises:[{name:"Rowing Machine / Elliptical",unit:"min",ph:"15-20"}]
+      }
+    ]
+  },
+  {
+    id:5, label:"HIIT", title:"Day 5 – Full Body HIIT + Core Burn",
+    sections:[
+      { name:"HIIT CIRCUIT – 3-4 ROUNDS", type:"strength", sets:4,
+        exercises:[
+          {name:"Jump Squats",target:"Quads, glutes, core"},
+          {name:"Burpees",target:"Full body"},
+          {name:"Kettlebell Swings",target:"Glutes, hamstrings, core"},
+          {name:"High Knees",target:"Cardio, hip flexors"},
+          {name:"Pushups",target:"Chest, triceps, core"}
+        ]
+      },
+      { name:"CORE BURN – 2 ROUNDS", type:"strength", sets:2,
+        exercises:[
+          {name:"Bicycle Crunches",target:"Obliques, abs"},
+          {name:"Toe Touches",target:"Abs"},
+          {name:"Plank",target:"Core"}
+        ]
+      }
+    ]
+  }
+];
+
+let currentDay = 1;
+let workoutState = {};
+let logs = {};
+let historyOpen = false;
+
+try { logs = JSON.parse(localStorage.getItem('liftlog_v3') || '{}'); } catch(e) {}
+
+function getWeekNum() {
+  try {
+    const start = new Date(localStorage.getItem('liftlog_start') || (() => {
+      const d = new Date().toISOString(); localStorage.setItem('liftlog_start',d); return d;
+    })());
+    return Math.max(1, Math.floor((Date.now() - start) / (7*24*60*60*1000)) + 1);
+  } catch(e) { return 1; }
+}
+
+function init() {
+  document.getElementById('weekNum').textContent = getWeekNum();
+  renderDayBtns();
+  selectDay(1);
+}
+
+function hasLog(dayId) {
+  return Object.keys(logs).some(k => k.startsWith('d'+dayId+'_'));
+}
+
+function renderDayBtns() {
+  document.getElementById('dayScroll').innerHTML = DAYS.map(d =>
+    `<button class="day-btn ${d.id===currentDay?'active':''} ${hasLog(d.id)&&d.id!==currentDay?'has-log':''}"
+      onclick="selectDay(${d.id})">
+      <span class="day-num">${d.id}</span>
+      <span class="day-label">${d.label}</span>
+    </button>`
+  ).join('');
+}
+
+function selectDay(dayId) {
+  currentDay = dayId;
+  workoutState = {};
+  const day = DAYS.find(d=>d.id===dayId);
+  document.getElementById('dayHeadline').textContent = day.title;
+  renderDayBtns();
+  renderMain(day);
+  if (historyOpen) renderHistory();
+}
+
+function eKey(dayId,sIdx,eIdx) { return `d${dayId}_s${sIdx}_e${eIdx}`; }
+function cKey(dayId,sIdx,eIdx) { return `cd${dayId}_s${sIdx}_e${eIdx}`; }
+
+function getState(key, numSets) {
+  if (!workoutState[key]) {
+    workoutState[key] = {
+      sets: Array.from({length:numSets}, ()=>({reps:'',weight:''})),
+      note:'', done:false, open:false
+    };
+  }
+  return workoutState[key];
+}
+
+function renderMain(day) {
+  let html = '';
+  day.sections.forEach((sec,sIdx) => {
+    html += `<div class="section"><div class="section-title">${sec.name}</div>`;
+    if (sec.type==='strength') {
+      sec.exercises.forEach((ex,eIdx) => {
+        const key = eKey(day.id,sIdx,eIdx);
+        const st = getState(key, sec.sets||3);
+        html += buildExCard(ex, key, st, sIdx, eIdx, day.id);
+      });
+    } else {
+      sec.exercises.forEach((ex,eIdx) => {
+        html += buildCardioCard(ex, day.id, sIdx, eIdx);
+      });
+    }
+    html += '</div>';
+  });
+  document.getElementById('mainContent').innerHTML = html;
+}
+
+function buildSetsHTML(key, sets, sIdx, eIdx, dayId) {
+  let h = `<div class="sets-header"><span>SET</span><span>REPS</span><span>WEIGHT (lbs)</span><span></span></div>`;
+  sets.forEach((s,i) => {
+    h += `<div class="set-row">
+      <div class="set-num">${i+1}</div>
+      <input class="set-input" type="number" inputmode="decimal" placeholder="—" value="${s.reps}"
+        onchange="setVal('${key}',${i},'reps',this.value)">
+      <input class="set-input" type="number" inputmode="decimal" placeholder="—" value="${s.weight}"
+        onchange="setVal('${key}',${i},'weight',this.value)">
+      <button class="set-del" onclick="delSet('${key}',${i},${sIdx},${eIdx},${dayId})">✕</button>
+    </div>`;
+  });
+  h += `<button class="add-set-btn" onclick="addSet('${key}',${sIdx},${eIdx},${dayId})">+ Add Set</button>`;
+  h += `<textarea class="ex-note" placeholder="Notes (e.g. felt strong, increase weight next time)" rows="1"
+    onchange="setNote('${key}',this.value)">${workoutState[key]?.note||''}</textarea>`;
+  return h;
+}
+
+function buildExCard(ex, key, st, sIdx, eIdx, dayId) {
+  return `<div class="exercise-card ${st.done?'done':''} ${st.open?'open':''}" id="card_${key}">
+    <div class="exercise-header" onclick="toggleOpen('${key}')">
+      <div class="ex-check" onclick="event.stopPropagation();toggleDone('${key}')">${st.done?'✓':''}</div>
+      <div style="flex:1">
+        <div class="ex-name">${ex.name}</div>
+        <div class="ex-target">${ex.target||''}</div>
+      </div>
+      <div class="ex-expand">⌄</div>
+    </div>
+    <div class="sets-container">${buildSetsHTML(key, st.sets, sIdx, eIdx, dayId)}</div>
+  </div>`;
+}
+
+function buildCardioCard(ex, dayId, sIdx, eIdx) {
+  const k = cKey(dayId,sIdx,eIdx);
+  return `<div class="cardio-card">
+    <div class="cardio-name">${ex.name}</div>
+    <div class="cardio-inputs">
+      <div class="cardio-field">
+        <div class="cardio-label">DURATION (${ex.unit||'min'})</div>
+        <input class="set-input" id="${k}_dur" type="number" inputmode="decimal" placeholder="${ex.ph||'—'}" style="width:100%">
+      </div>
+      <div class="cardio-field">
+        <div class="cardio-label">NOTES / SPEED</div>
+        <input class="set-input" id="${k}_note" type="text" placeholder="e.g. 6 mph" style="width:100%">
+      </div>
+    </div>
+  </div>`;
+}
+
+function toggleOpen(key) {
+  if (!workoutState[key]) return;
+  workoutState[key].open = !workoutState[key].open;
+  document.getElementById('card_'+key).classList.toggle('open', workoutState[key].open);
+}
+
+function toggleDone(key) {
+  if (!workoutState[key]) return;
+  workoutState[key].done = !workoutState[key].done;
+  const card = document.getElementById('card_'+key);
+  card.classList.toggle('done', workoutState[key].done);
+  card.querySelector('.ex-check').textContent = workoutState[key].done ? '✓' : '';
+}
+
+function setVal(key,i,field,v) { if(workoutState[key]) workoutState[key].sets[i][field]=v; }
+function setNote(key,v) { if(workoutState[key]) workoutState[key].note=v; }
+
+function addSet(key,sIdx,eIdx,dayId) {
+  if (!workoutState[key]) return;
+  workoutState[key].sets.push({reps:'',weight:''});
+  reRenderSets(key,sIdx,eIdx,dayId);
+}
+
+function delSet(key,idx,sIdx,eIdx,dayId) {
+  if (!workoutState[key] || workoutState[key].sets.length <= 1) return;
+  workoutState[key].sets.splice(idx,1);
+  reRenderSets(key,sIdx,eIdx,dayId);
+}
+
+function reRenderSets(key,sIdx,eIdx,dayId) {
+  const card = document.getElementById('card_'+key);
+  if (!card) return;
+  card.querySelector('.sets-container').innerHTML = buildSetsHTML(key, workoutState[key].sets, sIdx, eIdx, dayId);
+}
+
+function saveWorkout() {
+  const dateKey = new Date().toISOString().split('T')[0];
+  const saveKey = `d${currentDay}_${dateKey}`;
+  const entry = { date:dateKey, day:currentDay, exercises:[] };
+  const day = DAYS.find(d=>d.id===currentDay);
+
+  day.sections.forEach((sec,sIdx) => {
+    if (sec.type==='strength') {
+      sec.exercises.forEach((ex,eIdx) => {
+        const key = eKey(currentDay,sIdx,eIdx);
+        const st = workoutState[key];
+        if (st) {
+          const hasSets = st.sets.some(s=>s.reps||s.weight);
+          if (hasSets || st.done || st.note) {
+            entry.exercises.push({name:ex.name, sets:st.sets.filter(s=>s.reps||s.weight), note:st.note, done:st.done});
+          }
+        }
+      });
+    } else {
+      sec.exercises.forEach((ex,eIdx) => {
+        const k = cKey(currentDay,sIdx,eIdx);
+        const durEl = document.getElementById(k+'_dur');
+        const noteEl = document.getElementById(k+'_note');
+        if (durEl && durEl.value) {
+          entry.exercises.push({name:ex.name, duration:durEl.value, unit:ex.unit||'min', note:noteEl?.value||''});
+        }
+      });
+    }
+  });
+
+  logs[saveKey] = entry;
+  try { localStorage.setItem('liftlog_v3', JSON.stringify(logs)); } catch(e){}
+  renderDayBtns();
+  showToast('WORKOUT SAVED ✓');
+  if (historyOpen) renderHistory();
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2000);
+}
+
+function toggleHistory() {
+  historyOpen = !historyOpen;
+  document.getElementById('historyPanel').classList.toggle('open', historyOpen);
+  document.getElementById('histBtn').textContent = historyOpen ? 'Hide ▴' : 'Show ▾';
+  if (historyOpen) renderHistory();
+}
+
+function renderHistory() {
+  const panel = document.getElementById('historyPanel');
+  const entries = Object.entries(logs)
+    .filter(([k])=>k.startsWith('d'+currentDay+'_'))
+    .sort((a,b)=>b[0].localeCompare(a[0]))
+    .slice(0,10);
+
+  if (!entries.length) {
+    panel.innerHTML = `<div style="color:var(--muted);font-size:13px;padding-bottom:16px;padding-left:4px;">No logs yet for Day ${currentDay}. Complete your first workout!</div>`;
+    return;
+  }
+
+  panel.innerHTML = entries.map(([,e]) => {
+    const exHtml = e.exercises.map(ex => {
+      if (ex.sets && ex.sets.length) {
+        const lines = ex.sets.map((s,i)=>`Set ${i+1}: ${s.reps||'?'} reps${s.weight?' @ '+s.weight+' lbs':''}`).join(' &nbsp;·&nbsp; ');
+        return `<div class="history-ex">${ex.name}${ex.done?' ✓':''}</div><div class="history-sets">${lines}${ex.note?'<br><em>'+ex.note+'</em>':''}</div>`;
+      } else if (ex.duration) {
+        return `<div class="history-ex">${ex.name}</div><div class="history-sets">${ex.duration} ${ex.unit}${ex.note?' · '+ex.note:''}</div>`;
+      }
+      return `<div class="history-ex">${ex.name}${ex.done?' ✓':''}</div>`;
+    }).join('');
+    return `<div class="history-entry"><div class="history-date">${e.date}</div>${exHtml}</div>`;
+  }).join('');
+}
+
+function generateIcon(size) {
+  const c = document.createElement("canvas");
+  c.width = size; c.height = size;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#0d0d0f";
+  ctx.beginPath();
+  const r = size*0.22;
+  ctx.moveTo(r,0); ctx.lineTo(size-r,0); ctx.quadraticCurveTo(size,0,size,r);
+  ctx.lineTo(size,size-r); ctx.quadraticCurveTo(size,size,size-r,size);
+  ctx.lineTo(r,size); ctx.quadraticCurveTo(0,size,0,size-r);
+  ctx.lineTo(0,r); ctx.quadraticCurveTo(0,0,r,0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#c8f135";
+  ctx.fillRect(size*0.12, size*0.12, size*0.09, size*0.52);
+  ctx.fillStyle = "#f0f0f0";
+  ctx.font = "bold "+Math.round(size*0.26)+"px Arial";
+  ctx.textBaseline = "top";
+  ctx.fillText("LIFT", size*0.25, size*0.13);
+  ctx.fillStyle = "#c8f135";
+  ctx.fillText("LOG", size*0.25, size*0.48);
+  return c;
+}
+
+function drawSplashIcon() {
+  const canvas = document.getElementById("splashIcon");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#1e1e22";
+  ctx.beginPath();
+  ctx.roundRect(0,0,120,120,22);
+  ctx.fill();
+  ctx.fillStyle = "#c8f135";
+  ctx.fillRect(14,14,10,62);
+  ctx.fillStyle = "#f0f0f0";
+  ctx.font = "bold 28px Arial";
+  ctx.textBaseline = "top";
+  ctx.fillText("LIFT",28,14);
+  ctx.fillStyle = "#c8f135";
+  ctx.fillText("LOG",28,50);
+}
+
+function setAppIcon() {
+  try {
+    const icon = generateIcon(180);
+    document.getElementById("appIcon").href = icon.toDataURL("image/png");
+  } catch(e){}
+}
+
+function initSplash() {
+  drawSplashIcon();
+  setAppIcon();
+  const splash = document.getElementById("splash");
+  if (!splash) return;
+  setTimeout(() => {
+    splash.style.transition = "opacity 0.5s";
+    splash.style.opacity = "0";
+    setTimeout(() => { splash.style.display = "none"; }, 500);
+  }, 1500);
+}
+
+initSplash();
+init();
+</script>
+</body>
+</html>
